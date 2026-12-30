@@ -38,6 +38,10 @@ func Language(name string) string {
 		return l
 	}
 	switch strings.ToLower(filepath.Base(name)) {
+	case "requirements.txt":
+		return "Python requirements"
+	case "build.gradle":
+		return "Gradle"
 	case "dockerfile":
 		return "Dockerfile"
 	case "makefile", "gnumakefile":
