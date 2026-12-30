@@ -22,7 +22,8 @@ import (
 	"github.com/AdemGhalleb/ContextKit/internal/watcher"
 )
 
-const Version = "1.0.0"
+// Version can be set at build time with -ldflags.
+var Version = "1.0.0"
 
 const Help = `ContextKit — local repository context for coding assistants
 
@@ -144,8 +145,8 @@ func execute(ctx context.Context, command string, o options, stdout, stderr io.W
 	if o.budget == 0 {
 		o.budget = cfg.Budget
 	}
-	if o.budget < 256 {
-		return fmt.Errorf("budget must be at least 256")
+	if o.budget < 256 || o.budget > 10000000 {
+		return fmt.Errorf("budget must be between 256 and 10000000")
 	}
 	var previous *indexer.Index
 	if !o.rebuild {
@@ -154,9 +155,16 @@ func execute(ctx context.Context, command string, o options, stdout, stderr io.W
 			return fmt.Errorf("load index (use --rebuild to replace): %w", err)
 		}
 	}
+	start := time.Now()
+	if terminal(stderr) {
+		fmt.Fprintln(stderr, "ContextKit · analyzing repository…")
+	}
 	idx, stats, err := indexer.Build(ctx, root, cfg, previous)
 	if err != nil {
 		return err
+	}
+	if terminal(stderr) && time.Since(start) > 500*time.Millisecond {
+		fmt.Fprintf(stderr, "ContextKit · %d files indexed in %s (%d reused)\n", len(idx.Documents), time.Since(start).Round(time.Millisecond), stats.Reused)
 	}
 	if err := indexer.Save(root, idx); err != nil {
 		return fmt.Errorf("save index: %w", err)
@@ -169,7 +177,7 @@ func execute(ctx context.Context, command string, o options, stdout, stderr io.W
 		if o.format != "markdown" {
 			return fmt.Errorf("format must be markdown or json")
 		}
-		return writeText(stdout, describe(idx))
+		return writeText(stdout, decorate(stdout, describe(idx)))
 	case "map":
 		if o.format == "json" {
 			type entry struct {
@@ -202,6 +210,12 @@ func execute(ctx context.Context, command string, o options, stdout, stderr io.W
 			if d.Diagnostic != "" {
 				diagnostics++
 				fmt.Fprintf(stderr, "%s: %s\n", d.Path, d.Diagnostic)
+			}
+		}
+		for _, m := range idx.Overview.Manifests {
+			if m.Diagnostic != "" {
+				diagnostics++
+				fmt.Fprintf(stderr, "%s: %s\n", m.Path, m.Diagnostic)
 			}
 		}
 		_, err = fmt.Fprintf(stdout, "Root: %s\nIndexed: %d\nRead: %d  Reused: %d  Removed: %d  Skipped: %d\nParse diagnostics: %d\n", root, len(idx.Documents), stats.Read, stats.Reused, stats.Removed, stats.Skipped, diagnostics)
@@ -286,6 +300,26 @@ func execute(ctx context.Context, command string, o options, stdout, stderr io.W
 	return nil
 }
 
+func terminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func decorate(w io.Writer, s string) string {
+	if !terminal(w) || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return s
+	}
+	head, rest, ok := strings.Cut(s, "\n")
+	if !ok {
+		return s
+	}
+	return "\x1b[1;36m" + head + "\x1b[0m\n" + rest
+}
+
 func writeOutput(name, s string) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
 		return err
@@ -311,7 +345,7 @@ func describe(idx *indexer.Index) string {
 		title  string
 		values []string
 	}{
-		{"Framework signals", idx.Overview.Frameworks}, {"Package manifests", idx.Overview.Packages}, {"Entry points", idx.Overview.EntryPoints}, {"Configuration", idx.Overview.ConfigFiles}, {"Tests", idx.Overview.Tests}, {"Documentation", idx.Overview.Docs},
+		{"Framework signals", idx.Overview.Frameworks}, {"Top-level directories", idx.Overview.Layout}, {"Convention files", idx.Overview.Conventions}, {"Package manifests", idx.Overview.Packages}, {"Entry points", idx.Overview.EntryPoints}, {"Configuration", idx.Overview.ConfigFiles}, {"Tests", idx.Overview.Tests}, {"Documentation", idx.Overview.Docs},
 	} {
 		if len(s.values) > 0 {
 			fmt.Fprintf(&b, "\n## %s\n\n", s.title)
