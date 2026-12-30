@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AdemGhalleb/ContextKit/internal/benchdata"
 	"github.com/AdemGhalleb/ContextKit/internal/config"
 	"github.com/AdemGhalleb/ContextKit/internal/indexer"
 	"github.com/AdemGhalleb/ContextKit/internal/retrieval"
@@ -97,6 +98,25 @@ func BenchmarkRank(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		if _, err := (retrieval.Ranker{Weights: cfg.Weights}).Rank(context.Background(), idx, "session authentication"); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkContext1000(b *testing.B) {
+	root := b.TempDir()
+	if err := benchdata.Generate(root, 1000); err != nil {
+		b.Fatal(err)
+	}
+	cfg := config.Default()
+	idx, _, err := indexer.Build(context.Background(), root, cfg, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Build(context.Background(), root, idx, cfg, Options{Task: "connection session", Format: "markdown", Budget: 8000}); err != nil {
 			b.Fatal(err)
 		}
 	}
