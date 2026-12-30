@@ -76,8 +76,11 @@ func TestBinaryAndEmpty(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "bad.py"), []byte{'x', 0, 'y'}, 0644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "invalid.py"), []byte{0xff, 0xfe}, 0644); err != nil {
+		t.Fatal(err)
+	}
 	idx, stats, err := Build(context.Background(), root, config.Default(), idx)
-	if err != nil || len(idx.Documents) != 0 || stats.Skipped != 1 {
+	if err != nil || len(idx.Documents) != 0 || stats.Skipped != 2 {
 		t.Fatalf("binary: %+v %v", stats, err)
 	}
 }

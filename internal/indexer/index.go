@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/AdemGhalleb/ContextKit/internal/config"
 	"github.com/AdemGhalleb/ContextKit/internal/parser"
@@ -72,7 +73,7 @@ func ReadFile(root string, f scanner.File, limit int64) ([]byte, error) {
 	if int64(len(data)) > limit {
 		return nil, fmt.Errorf("%s exceeds file size limit", f.Path)
 	}
-	if bytes.IndexByte(data, 0) >= 0 {
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		return nil, ErrBinary
 	}
 	return data, nil
