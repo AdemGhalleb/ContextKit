@@ -75,7 +75,11 @@ func Extract(lang string, data []byte) Result {
 	for s.Scan() {
 		line++
 		text := s.Text()
-		for _, p := range declarations[lang] {
+		patterns := declarations[lang]
+		if lang == "C/C++" {
+			patterns = declarations["C++"]
+		}
+		for _, p := range patterns {
 			m := p.re.FindStringSubmatch(text)
 			if len(m) > 1 {
 				name := m[len(m)-1]
