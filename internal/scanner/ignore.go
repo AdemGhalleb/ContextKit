@@ -54,6 +54,9 @@ func readRules(root, rel string) ([]rule, error) {
 
 // glob matches path segments, including the recursive ** segment.
 func glob(pattern, name string) bool {
+	if strings.HasSuffix(pattern, "/**") && name == strings.TrimSuffix(pattern, "/**") {
+		return false
+	}
 	p, n := strings.Split(pattern, "/"), strings.Split(name, "/")
 	var match func(int, int) bool
 	match = func(i, j int) bool {
