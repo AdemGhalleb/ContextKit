@@ -1,6 +1,24 @@
-# ContextKit
+<p align="center">
+  <img src="docs/contextkit%20visual/logo.svg" width="88" alt="ContextKit logo">
+</p>
 
-**Local repository context for coding assistants.** Give an assistant the files, symbols, and relationships relevant to a task without assembling them by hand.
+<h1 align="center">ContextKit</h1>
+
+<p align="center">
+  <strong>Local repository context for coding assistants.</strong>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/contextkit%20visual/contextkit-hero-poster.png">
+    <img src="docs/contextkit%20visual/contextkit-hero.gif" width="900"
+         alt="ContextKit scans a repository, ranks files for an API authentication task, fits them into an estimated token budget, and writes a context package.">
+  </picture>
+</p>
+
+<p align="center"><sub>Repository analysis and task-based context generation · <a href="docs/contextkit%20visual/contextkit-hero.mp4">Watch as video</a></sub></p>
+
+Give an assistant the files, symbols, and relationships relevant to a task without assembling them by hand.
 
 ContextKit scans a repository, ranks files with local lexical and import signals, and builds a budgeted Markdown, XML, or JSON package. It runs offline with no API key. Selection reasons and omissions are included in the output.
 
