@@ -38,6 +38,8 @@ func Language(name string) string {
 		return l
 	}
 	switch strings.ToLower(filepath.Base(name)) {
+	case ".editorconfig":
+		return "EditorConfig"
 	case "requirements.txt":
 		return "Python requirements"
 	case "build.gradle":
@@ -58,8 +60,8 @@ func Language(name string) string {
 // gitignore rules and cannot be negated by repository rules.
 func Scan(ctx context.Context, root string, cfg config.Config) (Result, error) {
 	var out Result
-	excludes := make([]rule, 0, len(cfg.Exclude))
-	for _, p := range cfg.Exclude {
+	excludes := make([]rule, 0, len(cfg.Exclude)+2)
+	for _, p := range append([]string{".git", ".contextkit"}, cfg.Exclude...) {
 		p = strings.Trim(p, "/")
 		if p != "" {
 			excludes = append(excludes, rule{pattern: p, anchored: strings.Contains(p, "/")})

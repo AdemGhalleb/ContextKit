@@ -2,8 +2,10 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -38,8 +40,13 @@ func Load(root string) (Config, error) {
 	if err != nil {
 		return c, fmt.Errorf("read configuration: %w", err)
 	}
-	if err = json.Unmarshal(b, &c); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&c); err != nil {
 		return c, fmt.Errorf("parse configuration: %w", err)
+	}
+	if err = decoder.Decode(&struct{}{}); err != io.EOF {
+		return c, fmt.Errorf("configuration must contain one JSON object")
 	}
 	return c, c.Validate()
 }
@@ -48,8 +55,8 @@ func (c Config) Validate() error {
 	if c.MaxFileBytes < 1 || c.MaxFileBytes > 64*1024*1024 {
 		return fmt.Errorf("max_file_bytes must be between 1 and 67108864")
 	}
-	if c.Budget < 256 {
-		return fmt.Errorf("budget must be at least 256")
+	if c.Budget < 256 || c.Budget > 10000000 {
+		return fmt.Errorf("budget must be between 256 and 10000000")
 	}
 	if c.Workers < 1 || c.Workers > 64 {
 		return fmt.Errorf("workers must be between 1 and 64")
