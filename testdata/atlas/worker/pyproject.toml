@@ -1,0 +1,3 @@
+[project]
+name = "atlas-worker"
+dependencies = ["fastapi"]

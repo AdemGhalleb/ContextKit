@@ -1,0 +1,3 @@
+ignored/
+*.generated.ts
+!keep.generated.ts
