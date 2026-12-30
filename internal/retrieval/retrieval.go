@@ -4,6 +4,7 @@ package retrieval
 import (
 	"context"
 	"math"
+	"path"
 	"sort"
 	"strings"
 
@@ -124,6 +125,60 @@ func (r Ranker) Rank(ctx context.Context, idx *indexer.Index, task string) ([]Hi
 	for _, h := range hits {
 		base[h.Path] = h.Score
 	}
+	frameworkQuery := map[string]bool{}
+	for _, f := range idx.Overview.Frameworks {
+		for _, t := range q {
+			if t == f {
+				frameworkQuery[f] = true
+			}
+		}
+	}
+	for i, d := range docs {
+		matched := false
+		for _, imp := range d.Imports {
+			for _, t := range indexer.Tokens(imp) {
+				if frameworkQuery[t] {
+					matched = true
+				}
+			}
+		}
+		if matched && r.Weights.Related > 0 {
+			hits[i].Score += r.Weights.Related
+			hits[i].Reasons = append(hits[i].Reasons, "framework import")
+		}
+	}
+	matchedStems := map[string]bool{}
+	matchedDirs := map[string]bool{}
+	for _, d := range docs {
+		if base[d.Path] <= 0 {
+			continue
+		}
+		if !indexer.IsTest(d.Path) {
+			matchedStems[stem(d.Path)] = true
+		}
+		dir := path.Dir(d.Path)
+		for {
+			matchedDirs[dir] = true
+			if dir == "." {
+				break
+			}
+			dir = path.Dir(dir)
+		}
+	}
+	for i, d := range docs {
+		if len(q) == 0 {
+			break
+		}
+		if indexer.IsTest(d.Path) && matchedStems[stem(d.Path)] && r.Weights.Related > 0 {
+			hits[i].Score += r.Weights.Related
+			hits[i].Reasons = append(hits[i].Reasons, "related test")
+		}
+		name := strings.ToLower(path.Base(d.Path))
+		if (name == "agents.md" || name == "contributing.md" || name == ".editorconfig") && matchedDirs[path.Dir(d.Path)] && r.Weights.Related > 0 {
+			hits[i].Score += r.Weights.Related
+			hits[i].Reasons = append(hits[i].Reasons, "project conventions")
+		}
+	}
 	incoming := map[string]bool{}
 	for _, d := range docs {
 		if base[d.Path] > 0 {
@@ -163,4 +218,16 @@ func (r Ranker) Rank(ctx context.Context, idx *indexer.Index, task string) ([]Hi
 		return hits[i].Score > hits[j].Score
 	})
 	return hits, nil
+}
+
+func stem(p string) string {
+	b := strings.ToLower(path.Base(p))
+	b = strings.TrimSuffix(b, path.Ext(b))
+	b = strings.TrimPrefix(b, "test_")
+	b = strings.TrimSuffix(b, "_test")
+	b = strings.TrimSuffix(b, "_spec")
+	b = strings.TrimSuffix(b, ".test")
+	b = strings.TrimSuffix(b, ".spec")
+	b = strings.TrimSuffix(b, "test")
+	return b
 }
