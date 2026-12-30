@@ -45,6 +45,8 @@ type Overview struct {
 	Tests       []string       `json:"tests"`
 	Docs        []string       `json:"docs"`
 	Manifests   []Manifest     `json:"manifests"`
+	Layout      []string       `json:"layout"`
+	Conventions []string       `json:"conventions"`
 }
 
 type Stats struct{ Read, Reused, Removed, Skipped int }

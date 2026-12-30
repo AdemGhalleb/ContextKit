@@ -16,8 +16,17 @@ func connect(manifests []Manifest, docs []Document) {
 	}
 	files := map[string]bool{}
 	dirs := map[string][]string{}
+	qualified := map[string][]string{}
 	for _, d := range docs {
 		files[d.Path] = true
+		if d.Language == "Java" || d.Language == "Kotlin" {
+			stem := strings.TrimSuffix(d.Path, path.Ext(d.Path))
+			parts := strings.Split(stem, "/")
+			for j := range parts {
+				key := strings.Join(parts[j:], "/")
+				qualified[key] = append(qualified[key], d.Path)
+			}
+		}
 		if d.Language == "Go" && !IsTest(d.Path) {
 			dirs[path.Dir(d.Path)] = append(dirs[path.Dir(d.Path)], d.Path)
 		}
@@ -66,15 +75,36 @@ func connect(manifests []Manifest, docs []Document) {
 					candidates = append(candidates, strings.ReplaceAll(imp, ".", "/"))
 				}
 			case "Java", "Kotlin":
-				candidates = append(candidates, strings.ReplaceAll(imp, ".", "/"))
-				for _, other := range docs {
-					if strings.HasSuffix(strings.TrimSuffix(other.Path, path.Ext(other.Path)), "/"+strings.ReplaceAll(imp, ".", "/")) {
-						add(other.Path)
+				for _, p := range qualified[strings.ReplaceAll(imp, ".", "/")] {
+					add(p)
+				}
+			case "Rust":
+				parts := strings.Split(imp, "::")
+				if len(parts) > 0 {
+					base := dir
+					if len(parts) == 1 && path.Base(d.Path) != "mod.rs" && path.Base(d.Path) != "lib.rs" && path.Base(d.Path) != "main.rs" {
+						base = path.Join(base, strings.TrimSuffix(path.Base(d.Path), ".rs"))
+					}
+					switch parts[0] {
+					case "crate":
+						for base != "." && path.Base(base) != "src" {
+							base = path.Dir(base)
+						}
+						parts = parts[1:]
+					case "self":
+						parts = parts[1:]
+					case "super":
+						base = path.Dir(base)
+						parts = parts[1:]
+					}
+					for len(parts) > 0 {
+						candidates = append(candidates, path.Join(base, strings.Join(parts, "/")))
+						parts = parts[:len(parts)-1]
 					}
 				}
 			}
 			for _, c := range candidates {
-				for _, suffix := range []string{"", ".ts", ".tsx", ".js", ".jsx", ".py", ".rb", ".h", ".hpp", "/index.ts", "/index.js", "/__init__.py"} {
+				for _, suffix := range []string{"", ".ts", ".tsx", ".js", ".jsx", ".py", ".rb", ".rs", ".h", ".hpp", "/mod.rs", "/index.ts", "/index.js", "/__init__.py"} {
 					add(c + suffix)
 				}
 			}
