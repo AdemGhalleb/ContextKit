@@ -16,7 +16,7 @@
   </picture>
 </p>
 
-<p align="center"><sub>Repository analysis and task-based context generation · <a href="docs/contextkit%20visual/contextkit-hero.mp4">Watch as video</a></sub></p>
+<p align="center"><sub>Repository analysis and task-based context generation</sub></p>
 
 Give an assistant the files, symbols, and relationships relevant to a task without assembling them by hand.
 
