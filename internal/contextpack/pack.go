@@ -105,6 +105,13 @@ func overview(o indexer.Overview) string {
 	if len(o.EntryPoints) > 0 {
 		s += " Entry points: " + strings.Join(first(o.EntryPoints, 5), ", ") + "."
 	}
+	if len(o.Manifests) > 0 {
+		m := o.Manifests[0]
+		s += " Package manager: " + m.Manager + "."
+		if len(m.Dependencies) > 0 {
+			s += " Declared dependencies: " + strings.Join(first(m.Dependencies, 8), ", ") + "."
+		}
+	}
 	return s
 }
 
@@ -146,7 +153,20 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 	for _, d := range idx.Documents {
 		docs[d.Path] = d
 	}
+	for _, requested := range opt.Files {
+		found := false
+		for _, d := range idx.Documents {
+			if matches(d.Path, []string{requested}) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return p, fmt.Errorf("no indexed files match %q", requested)
+		}
+	}
 	seen := map[[32]byte]bool{}
+	omitted := map[string]string{}
 	fits := func(candidate Pack) (bool, error) {
 		s, err := Render(candidate, opt.Format)
 		return tokenizer.Estimate(s) <= opt.Budget, err
@@ -160,6 +180,7 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 			continue
 		}
 		if len(opt.Files) == 0 && opt.Task != "" && h.Score <= 0 {
+			omitted[d.Path] = "no task match"
 			continue
 		}
 		data, err := indexer.ReadFile(root, d.File, cfg.MaxFileBytes)
@@ -168,9 +189,10 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 		}
 		digest := sha256.Sum256(data)
 		if seen[digest] {
+			omitted[d.Path] = "duplicate content"
 			continue
 		}
-		f := File{Path: d.Path, Language: d.Language, Reasons: h.Reasons, Symbols: first(d.Symbols, 12), Links: first(d.Links, 8), Content: string(data)}
+		f := File{Path: d.Path, Language: d.Language, Reasons: h.Reasons, Symbols: relevantSymbols(d.Symbols, opt.Task), Links: first(d.Links, 8), Content: string(data)}
 		if len(opt.Files) > 0 {
 			f.Reasons = append(f.Reasons, "explicit selection")
 		}
@@ -201,6 +223,8 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 		if ok {
 			p = candidate
 			seen[digest] = true
+		} else {
+			omitted[d.Path] = "budget"
 		}
 	}
 	selected := map[string]bool{}
@@ -213,7 +237,11 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 		}
 		p.ExcludedCount++
 		if len(p.Excluded) < 5 {
-			p.Excluded = append(p.Excluded, h.Path)
+			reason := omitted[h.Path]
+			if reason == "" {
+				reason = "budget"
+			}
+			p.Excluded = append(p.Excluded, h.Path+" ("+reason+")")
 		}
 	}
 	// Reserve space for the omission summary and shrink if serialization grows.
@@ -241,6 +269,24 @@ func Build(ctx context.Context, root string, idx *indexer.Index, cfg config.Conf
 		return p, fmt.Errorf("budget too small for context metadata")
 	}
 	return p, nil
+}
+
+func relevantSymbols(symbols []parser.Symbol, task string) []parser.Symbol {
+	q := retrieval.Query(task)
+	out := append([]parser.Symbol(nil), symbols...)
+	if len(q) > 0 {
+		score := func(s parser.Symbol) int {
+			n := 0
+			for _, t := range q {
+				if strings.Contains(strings.ToLower(s.Name), t) {
+					n++
+				}
+			}
+			return n
+		}
+		sort.SliceStable(out, func(i, j int) bool { return score(out[i]) > score(out[j]) })
+	}
+	return first(out, 12)
 }
 
 func bestLine(lines []string, symbols []parser.Symbol, task string) int {
