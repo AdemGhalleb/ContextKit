@@ -44,6 +44,7 @@ type Overview struct {
 	ConfigFiles []string       `json:"config_files"`
 	Tests       []string       `json:"tests"`
 	Docs        []string       `json:"docs"`
+	Manifests   []Manifest     `json:"manifests"`
 }
 
 type Stats struct{ Read, Reused, Removed, Skipped int }
@@ -102,6 +103,7 @@ func Build(ctx context.Context, root string, cfg config.Config, previous *Index)
 	}
 	docs := make([]Document, len(scan.Files))
 	var pending []job
+	changedExisting := map[int]bool{}
 	for i, f := range scan.Files {
 		if d, ok := old[f.Path]; ok {
 			delete(old, f.Path)
@@ -111,6 +113,7 @@ func Build(ctx context.Context, root string, cfg config.Config, previous *Index)
 				stats.Reused++
 				continue
 			}
+			changedExisting[i] = true
 		}
 		pending = append(pending, job{i, f})
 	}
@@ -150,6 +153,9 @@ func Build(ctx context.Context, root string, cfg config.Config, previous *Index)
 	for r := range results {
 		if r.err == ErrBinary {
 			stats.Skipped++
+			if changedExisting[r.i] {
+				stats.Removed++
+			}
 			continue
 		}
 		if r.err != nil {
@@ -171,8 +177,11 @@ func Build(ctx context.Context, root string, cfg config.Config, previous *Index)
 		}
 	}
 	idx := &Index{Schema: Schema, MaxFileBytes: cfg.MaxFileBytes, Documents: compact}
-	idx.Overview = summarize(root, idx.Documents)
-	connect(root, idx.Documents)
+	idx.Overview, err = summarize(root, idx.Documents, cfg)
+	if err != nil {
+		return nil, stats, fmt.Errorf("summarize repository: %w", err)
+	}
+	connect(idx.Overview.Manifests, idx.Documents)
 	return idx, stats, ctx.Err()
 }
 

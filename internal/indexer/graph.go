@@ -7,8 +7,13 @@ import (
 
 // connect resolves imports against indexed files. Unresolved imports remain
 // available in Imports and are never guessed to be local dependencies.
-func connect(root string, docs []Document) {
-	module := moduleName(root)
+func connect(manifests []Manifest, docs []Document) {
+	modules := map[string]string{}
+	for _, m := range manifests {
+		if m.Manager == "Go modules" && m.Name != "" {
+			modules[m.Name] = path.Dir(m.Path)
+		}
+	}
 	files := map[string]bool{}
 	dirs := map[string][]string{}
 	for _, d := range docs {
@@ -28,11 +33,16 @@ func connect(root string, docs []Document) {
 			}
 		}
 		for _, imp := range d.Imports {
-			if d.Language == "Go" && module != "" && (imp == module || strings.HasPrefix(imp, module+"/")) {
-				dir := strings.TrimPrefix(strings.TrimPrefix(imp, module), "/")
-				if dir == "" {
-					dir = "."
+			module := ""
+			if d.Language == "Go" {
+				for name := range modules {
+					if (imp == name || strings.HasPrefix(imp, name+"/")) && len(name) > len(module) {
+						module = name
+					}
 				}
+			}
+			if module != "" {
+				dir := path.Join(modules[module], strings.TrimPrefix(strings.TrimPrefix(imp, module), "/"))
 				for _, p := range dirs[dir] {
 					add(p)
 				}
