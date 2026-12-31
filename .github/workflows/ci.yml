@@ -24,7 +24,13 @@ jobs:
       - run: go vet ./...
       - name: Check formatting
         shell: bash
-        run: test -z "$(gofmt -l cmd internal tests)"
+        run: |
+          unformatted="$(gofmt -l cmd internal tests)"
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
       - name: Race tests
         if: runner.os == 'Linux'
         run: go test -race ./...
